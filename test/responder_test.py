@@ -1,0 +1,80 @@
+"""Checks the answers. Run from this repository: python3 test/responder_test.py"""
+
+import struct
+import subprocess
+import tempfile
+
+# Board, release and module version. The first two are the Goggles N3 and Goggles 3.
+N3 = ("zv300 gl Ver.02", "01.00.0900", "10.00.59.41")
+G3 = ("zv902 gl Ver.04", "01.00.1700", "10.00.69.07")
+PHONE, PC, UPDATER = 0x0200, 0x0A01, 0x1C05
+HEADER = struct.Struct("<IHHHHHHIHH")
+
+# What dji_sys (0x1c01) of a Goggles N3 on 01.00.1500 answered to a version request from 0x1e07.
+REAL = bytes.fromhex(
+    "2112adde0000071e011c00002143c000010000001f000000"
+    "00127a7633303020676c205665722e3032000745000a0745000a010000c000"
+)
+# What the updater of a Goggles 3 on 01.00.1600 answered.
+REAL_G3 = bytes.fromhex("00127a76393032 20676c205665722e3034 00 1143000a 1143000a 010000c0 00")
+
+
+def parse_version(data):
+    board = data[2:18].rstrip(b"\0").decode()
+    return board, *("%02d.%02d.%02d.%02d" % tuple(data[at:at + 4][::-1]) for at in (18, 22))
+
+
+def parse_package(data):
+    return "%02d.%02d.%02d%02d" % tuple(data[9:13][::-1])
+
+
+def ask(program, *messages, goggles=N3):
+    text = "".join(message.hex() + "\n" for message in messages)
+    lines = subprocess.run([program, *goggles], input=text, capture_output=True, text=True, check=True).stdout.splitlines()
+    return [(int(size), bytes.fromhex(data)) for size, _, data in (line.partition(" ") for line in lines)]
+
+
+def request(command, payload=b"", sender=PHONE, receiver=UPDATER, attributes=0x40):
+    return HEADER.pack(0xDEAD1221, 0, receiver, sender, 0, 0x4321, attributes, command, len(payload), 0) + payload
+
+
+def reply(result, command, receiver=PHONE):
+    size, data = result
+    assert size == len(data)
+    assert HEADER.unpack(data[:24]) == (0xDEAD1221, 0, receiver, UPDATER, 0, 0x4321, 0xC0, command, size - 24, 0)
+    return data[24:]
+
+
+with tempfile.TemporaryDirectory() as folder:
+    program = folder + "/responder"
+    subprocess.run(["cc", "-Wall", "-Wextra", "-fsanitize=address,undefined", "-Isrc", "test/responder_test.c",
+                    "-o", program], check=True)
+
+    # The same as the real ones but for the address and the version.
+    ours = ask(program, request(0x01, sender=0x1E07))[0][1]
+    assert ours[:8] + REAL[8:10] + ours[10:42] + REAL[42:50] + ours[50:] == REAL
+    ours = reply(ask(program, request(0x01), goggles=G3)[0], 0x01)
+    assert ours[:18] + REAL_G3[18:26] + ours[26:len(REAL_G3)] == REAL_G3
+
+    others = (N3[0], "01.00.1500", "10.00.69.07"), (G3[0], "01.00.1600", "10.00.67.17")
+    for goggles in (N3, G3, *others):
+        board, release, module = goggles
+        messages = request(0x01), request(0x4F, b"\4" + bytes(8)), request(0x4F, b"\4" + bytes(8), PC)
+        answers = ask(program, *messages, goggles=goggles)
+        assert parse_version(reply(answers[0], 0x01)) == (board, module, module)
+        assert parse_package(reply(answers[1], 0x4F)) == release
+        assert parse_package(reply(answers[2], 0x4F, PC)) == release
+
+    # Everything that starts or feeds an update is refused, and so is the signed config.
+    for command in (0x07, 0x08, 0x09, 0x0A, 0x0B, 0x2A, 0x41, 0x42, 0x83, 0x84, 0x85):
+        assert reply(ask(program, request(command, b"\4" + bytes(15)))[0], command) == b"\xe0"
+    assert reply(ask(program, request(0x4F, b"\1" + struct.pack("<II", 0, 256)))[0], 0x4F) == b"\xe0"
+    assert reply(ask(program, request(0x4F))[0], 0x4F) == b"\xe0"
+
+    # No answer to replies, to messages that want none, and to other addresses. Broken messages are told apart.
+    good = request(0x01)
+    silent = [request(0x01, attributes=0x80), request(0x01, attributes=0), request(0x01, receiver=0x1C01)]
+    broken = [good[:-1], b"\0" + good[1:], good + b"\0", b"\0"]
+    assert [size for size, _ in ask(program, *silent)] == [0] * len(silent)
+    assert [size for size, _ in ask(program, *broken)] == [-1] * len(broken)
+print("ok")
