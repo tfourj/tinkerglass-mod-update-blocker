@@ -2,6 +2,7 @@
 
 import io
 import pathlib
+import re
 import struct
 import subprocess
 import sys
@@ -45,7 +46,7 @@ with tempfile.TemporaryDirectory() as folder:
         out = folder / f"out{number}"
         result = run(path)
         assert result.returncode == 0, result.stderr
-        assert (out / "zv300/01.00.1800.cfg.sig").read_bytes() == good
+        assert (out / "zv300-01.00.1800.cfg.sig").read_bytes() == good
         assert '{ "Reporting 01.00.1800 to apps", { 1, 0, 1800 }, { 10, 0, 70, 12 } },' in result.stdout
     assert "already there" in run(update).stdout
 
@@ -57,4 +58,16 @@ with tempfile.TemporaryDirectory() as folder:
     assert not out.exists()
     (folder / "two.bin").write_bytes(good + config(module="10.00.70.13"))
     assert "two different" in run(folder / "two.bin").stderr
+    # The mod has the config of every version that it can report, and the script writes them the same way.
+    out = folder / "assets"
+    source = re.sub(r"\s+", " ", pathlib.Path("src/spoof.c").read_text())
+    result = run("assets")
+    lines = re.findall(r'\{ "Reporting .*\},', result.stdout)
+    assert result.returncode == 0 and len(lines) == 4 and all(line in source for line in lines)
+    for path in pathlib.Path("assets").iterdir():
+        assert (out / path.name).read_bytes() == path.read_bytes()
+    for product, table in ("zv300", "N3"), ("zv902", "G3"):
+        rows = source.split(f"{table}[] = {{")[1].split("};")[0]
+        for release in re.findall(r"Reporting (\S+)", rows):
+            assert (out / f"{product}-{release}.cfg.sig").exists()
 print("ok")
