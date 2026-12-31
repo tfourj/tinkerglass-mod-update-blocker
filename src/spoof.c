@@ -175,16 +175,16 @@ static void read_file(const char *path, vs_file *f) {
     if (f->size == sizeof f->data) f->size = 0;
 }
 
-/* DJI's config of the reported release, if the user put it into the mod's data folder: Assistant checks its
- * signature. Named after the release, such as 01.00.0900.cfg.sig. */
-static int read_own_config(void) {
-    static vs_file own;
-    char folder[128], path[176];
-    if (H->path(TG_PATH_KIND_DATA, NULL, folder, sizeof folder) <= 0) return 0;
-    snprintf(path, sizeof path, "%s/%02u.%02u.%04u.cfg.sig", folder, FW.release[0], FW.release[1], FW.release[2]);
-    read_file(path, &own);
-    if (!vs_is_config_of(&FW, &own)) return 0;
-    CONFIG = own;
+/* DJI's config of the reported release from assets/, for Assistant, which checks its signature. */
+static int read_shipped_config(void) {
+    static vs_file shipped;
+    char folder[200], path[256];
+    if (H->path(TG_PATH_KIND_FILES, NULL, folder, sizeof folder) <= 0) return 0;
+    snprintf(path, sizeof path, "%s/assets/" TG_PLATFORM "-%02u.%02u.%04u.cfg.sig", folder, FW.release[0],
+             FW.release[1], FW.release[2]);
+    read_file(path, &shipped);
+    if (!vs_is_config_of(&FW, &shipped)) return 0;
+    CONFIG = shipped;
     return 1;
 }
 
@@ -195,7 +195,7 @@ static void set_version(const version *v) {
     read_file("/data/upgrade/device_info.json", &INFO);
     const int installed = vs_is_config_of(&FW, &CONFIG);
     vs_report(&FW, &CONFIG, &INFO);
-    const char *source = installed ? "installed" : read_own_config() ? "from the data folder" : "edited";
+    const char *source = installed ? "installed" : read_shipped_config() ? "shipped" : "edited";
     TG_LOG(H, TG_INFO, "config: %s, %zu bytes, module list: %zu bytes", CONFIG.size ? source : "none", CONFIG.size,
            INFO.size);
 }

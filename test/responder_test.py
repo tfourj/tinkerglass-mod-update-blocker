@@ -132,7 +132,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert read_file(program, with_files, 5) == expected
         check_registration(goggles, PC, 6 if goggles[0] == N3[0] else 2, *files)
 
-        # A config that the user added is only used for its own release.
+        # The mod's own config is only used for its own release.
         own = folder + "/own"
         added = CONFIG.replace(b"01.00.1500", b"01.00.0900") + b"signature"
         with open(own, "wb") as f:
