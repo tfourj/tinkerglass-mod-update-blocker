@@ -1,6 +1,6 @@
 /* Answers one message, in hex on each line of stdin, as hex on stdout, or prints the registration for the
  * receiver in the fourth argument. The fifth and sixth are the goggles' config and module list.
- * test/responder_test.py runs it.
+ * The seventh is a config that the user added. test/responder_test.py runs it.
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include <stdio.h>
@@ -27,6 +27,9 @@ int main(int argc, char **argv) {
         load(argv[5], &config);
         load(argv[6], &info);
         vs_report(&fw, &config, &info);
+        static vs_file own;
+        if (argc > 7) load(argv[7], &own);
+        if (vs_is_config_of(&fw, &own)) config = own;
     }
     unsigned receiver = 0;
     if (argc > 4) sscanf(argv[4], "%x", &receiver);

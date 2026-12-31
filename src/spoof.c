@@ -175,13 +175,29 @@ static void read_file(const char *path, vs_file *f) {
     if (f->size == sizeof f->data) f->size = 0;
 }
 
+/* DJI's config of the reported release, if the user put it into the mod's data folder: Assistant checks its
+ * signature. Named after the release, such as 01.00.0900.cfg.sig. */
+static int read_own_config(void) {
+    static vs_file own;
+    char folder[128], path[176];
+    if (H->path(TG_PATH_KIND_DATA, NULL, folder, sizeof folder) <= 0) return 0;
+    snprintf(path, sizeof path, "%s/%02u.%02u.%04u.cfg.sig", folder, FW.release[0], FW.release[1], FW.release[2]);
+    read_file(path, &own);
+    if (!vs_is_config_of(&FW, &own)) return 0;
+    CONFIG = own;
+    return 1;
+}
+
 static void set_version(const version *v) {
     memcpy(FW.release, v->release, sizeof FW.release);
     memcpy(FW.module, v->module, sizeof FW.module);
     read_file("/data/upgrade/" TG_PLATFORM "/" TG_PLATFORM ".cfg.sig", &CONFIG);
     read_file("/data/upgrade/device_info.json", &INFO);
+    const int installed = vs_is_config_of(&FW, &CONFIG);
     vs_report(&FW, &CONFIG, &INFO);
-    TG_LOG(H, TG_INFO, "DJI's config: %zu bytes, module list: %zu bytes", CONFIG.size, INFO.size);
+    const char *source = installed ? "installed" : read_own_config() ? "from the data folder" : "edited";
+    TG_LOG(H, TG_INFO, "config: %s, %zu bytes, module list: %zu bytes", CONFIG.size ? source : "none", CONFIG.size,
+           INFO.size);
 }
 
 static void *serve(void *arg) {
@@ -214,9 +230,11 @@ static void *serve(void *arg) {
 const char *spoof_detail(void) { return atomic_load(&g_detail); }
 
 void spoof_init(const tg_host *host) {
+    static char product[8];
     H = host;
     FW.board = is_n3() ? TG_PLATFORM " gl Ver.02" : TG_PLATFORM " gl Ver.04";
-    FW.product = is_n3() ? "ZV300" : "ZV902";
+    snprintf(product, sizeof product, "ZV%s", &TG_PLATFORM[2]);
+    FW.product = product;
     FW.flags = is_n3() ? VS_STAR : 0;
     FW.config = &CONFIG;
     FW.info = &INFO;

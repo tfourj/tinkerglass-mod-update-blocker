@@ -91,9 +91,18 @@ static inline int vs_find(const vs_file *f, const char *mark, char *out, size_t 
     return -1;
 }
 
+/* Whether a file is DJI's config of the reported release. */
+static inline int vs_is_config_of(const vs_firmware *fw, const vs_file *f) {
+    char release[11], text[16];
+    snprintf(text, sizeof text, "%02u.%02u.%04u", fw->release[0] % 100, fw->release[1] % 100,
+             fw->release[2] % 10000);
+    return f->size > VS_CONFIG_HEADER && !memcmp(f->data, "IM*H", 4) &&
+           vs_find(f, "formal=\"", release, sizeof release) == 0 && !strcmp(release, text);
+}
+
 /* Puts the reported version into DJI's files, in place of the installed one. They stay as they are if it
- * is the same, so that the config keeps its valid signature. Without a config that names both versions
- * neither file is used. */
+ * is the same: an edited config has no valid signature, which only Assistant checks. Without a config
+ * that names both versions neither file is used. */
 static inline void vs_report(const vs_firmware *fw, vs_file *config, vs_file *info) {
     char release[11], module[12], text[16], dotted[16];
     unsigned r[3];
@@ -103,7 +112,8 @@ static inline void vs_report(const vs_firmware *fw, vs_file *config, vs_file *in
         config->size = info->size = 0;
         return;
     }
-    snprintf(text, sizeof text, "%02u.%02u.%04u", fw->release[0] % 100, fw->release[1] % 100, fw->release[2] % 10000);
+    snprintf(text, sizeof text, "%02u.%02u.%04u", fw->release[0] % 100, fw->release[1] % 100,
+             fw->release[2] % 10000);
     vs_replace(config, release, text);
     snprintf(dotted, sizeof dotted, "%02u.%02u.%02u.%02u", r[0] % 100, r[1] % 100, r[2] / 100 % 100, r[2] % 100);
     snprintf(text, sizeof text, "%02u.%02u.%02u.%02u", fw->release[0] % 100, fw->release[1] % 100,
