@@ -3,7 +3,7 @@
 A [tinkerglass](https://github.com/tinkerglass-org/tinkerglass) mod that stops DJI's updater, so no app can install
 firmware on the goggles.
 
-For the Goggles N3 (`01.00.1500`) and Goggles 3 (`01.00.1600`). Tested on a Goggles N3, not on a Goggles 3 yet.
+For the Goggles N3 (`01.00.1500`) and Goggles 3 (`01.00.1600`). Tested on both.
 
 ## Use
 
@@ -36,8 +36,8 @@ DJI Fly and DJI Assistant 2 send firmware to the service `dji_upgrade`. The mod 
 - Without tinkerglass running after a restart, updates are not blocked.
 - While blocked, apps may not be able to read the firmware version from the goggles.
 - With **Spoof reported firmware** on, the mod answers version requests in the updater's place and refuses everything else.
-  The installed firmware is not changed. On a Goggles N3, DJI Fly shows
-  the older version, but DJI Fly's manual check for updates did not finish.
+  The installed firmware is not changed.
+- DJI Fly shows the reported version, but its manual check for updates does not finish while updates are blocked.
 
 ## Build
 
