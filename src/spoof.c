@@ -128,15 +128,19 @@ static void send_registration(int fd) {
     uint8_t out[VS_MESSAGE_MAX];
     send_to(fd, 0x1c01, out, vs_registration(&FW, VS_APP, ++sequence, out));
     send_to(fd, 0x1c01, out, vs_registration(&FW, VS_PC, ++sequence, out));
+    if (FW.flags & VS_STAR) return;
+    send_to(fd, 0x1c01, out, vs_device_registration(&FW, VS_APP, ++sequence, out));
+    send_to(fd, 0x1c01, out, vs_device_registration(&FW, VS_PC, ++sequence, out));
 }
 
-static void log_registration(unsigned sender, const uint8_t *in, ssize_t n) {
-    static int before[2] = { -1, -1 };
+static void log_registration(unsigned sender, int device, const uint8_t *in, ssize_t n) {
+    static int before[2][2] = { { -1, -1 }, { -1, -1 } };
     const int result = n > VS_HEADER ? in[VS_HEADER] : 0xff;
-    int *const last = &before[sender == VS_PC];
+    int *const last = &before[device][sender == VS_PC];
     if (result == *last) return;
     *last = result;
-    TG_LOG(H, TG_INFO, "%s answered the registration: 0x%02x", sender == VS_PC ? "Assistant" : "DJI Fly", result);
+    TG_LOG(H, TG_INFO, "%s answered the %sregistration: 0x%02x", sender == VS_PC ? "Assistant" : "DJI Fly",
+           device ? "device " : "", result);
 }
 
 static void answer(int fd) {
@@ -146,7 +150,9 @@ static void answer(int fd) {
     if (n <= 0) return;
     int size = vs_answer(&FW, in, (size_t)n, &rq, out);
     if (size < 0) TG_LOG(H, TG_WARN, "unknown message, %zd bytes", n);
-    if (size == 0 && rq.set == 0 && rq.id == VS_REGISTER) log_registration(rq.sender, in, n);
+    if (size == 0 && rq.set == 0 && (rq.id == VS_REGISTER || rq.id == VS_REGISTER_DEVICE)) {
+        log_registration(rq.sender, rq.id == VS_REGISTER_DEVICE, in, n);
+    }
     if (size <= 0) return;
     int sent = send_to(fd, rq.sender == 0x1e07 ? 0x1e07 : 0x1c01, out, size);
     const int refused = out[VS_HEADER] != 0;
