@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include "policy.h"
+#include "spoof.h"
 #include "tg.h"
 #include "tg_status.h"
 
@@ -31,8 +32,8 @@ static char g_status[256];
 static const struct {
     const char *tone, *value, *detail;
 } VIEW[] = {
-    [UB_ALLOWED] = { "grey", "Updates allowed", "DJI's updater is running" },
-    [UB_BLOCKED] = { "green", "Updates blocked", "DJI's updater is stopped" },
+    [UB_ALLOWED] = { "grey", "Updates allowed", "Reporting the real version to apps" },
+    [UB_BLOCKED] = { "green", "Updates blocked", "Reporting no version to apps" },
     [UB_WAITING] = { "blue", "Please wait", "Waiting for DJI's updater" },
     [UB_BUSY] = { "amber", "Not blocked", "An update is running or just ended" },
     [UB_UNKNOWN] = { "amber", "Not blocked", "The updater's state is unknown" },
@@ -44,15 +45,16 @@ static void read_setting(void) {
     atomic_store(&g_block, H->cfg_get(NULL, "block", v, sizeof v) > 0 && v[0] == '1');
 }
 
-static void show(ub_state s) {
+static void show(ub_state s, const char *detail) {
     char text[256];
     int n = tg_status_self(text, sizeof text);
     if (!*g_status || n < 0 || (size_t)n >= sizeof text) return;
-    snprintf(text + n, sizeof text - n, "tone=%s\nvalue=%s\ndetail=%s\n", VIEW[s].tone, VIEW[s].value, VIEW[s].detail);
+    snprintf(text + n, sizeof text - n, "tone=%s\nvalue=%s\ndetail=%s\n", VIEW[s].tone, VIEW[s].value,
+             detail ? detail : VIEW[s].detail);
     if (tg_status_store(g_status, text) < 0) TG_LOG(H, TG_WARN, "cannot write the status");
 }
 
-/* A stand-in for the updater (tfourj_version_spoof) must let go of its address first: the updater
+/* The stand-in for the updater (spoof.c) must let go of its address first: the updater
  * takes it once, when it starts. */
 static int address_taken(void) {
     char line[512];
@@ -73,6 +75,7 @@ static void *watch(void *arg) {
     ub_memory memory;
     ub_reset(&memory, 0);
     int shown = -1;
+    const char *shown_detail = NULL;
     for (;; sleep(1)) {
         char service[PROP_VALUE_MAX] = "", enabled[PROP_VALUE_MAX] = "";
         char status[PROP_VALUE_MAX] = "", device[PROP_VALUE_MAX] = "";
@@ -93,11 +96,13 @@ static void *watch(void *arg) {
             TG_LOG(H, rc ? TG_WARN : TG_INFO, "%s dji_upgrade%s", action == UB_START ? "start" : "stop",
                    rc ? ": the switch was refused" : "");
         }
-        if ((int)state != shown) {
+        const char *detail = state == UB_BLOCKED ? spoof_detail() : NULL;
+        if ((int)state != shown || detail != shown_detail) {
             TG_LOG(H, TG_INFO, "%s (block=%d service=%s status=%s device=%s)", VIEW[state].value, in.block,
                    service, status, device);
-            show(state);
+            show(state, detail);
             shown = (int)state;
+            shown_detail = detail;
         }
     }
     return NULL;
@@ -114,6 +119,7 @@ __attribute__((visibility("default"))) int tg_mod_init(const tg_host *host) {
         snprintf(g_status, sizeof g_status, "%s/" TG_HOME_STATUS, run);
     }
     read_setting();
+    spoof_init(host);
     pthread_t thread;
     if (pthread_create(&thread, NULL, watch, NULL) != 0) {
         TG_LOG(H, TG_ERROR, "cannot start the watcher");

@@ -10,7 +10,7 @@
   "name": "Update Blocker",
   "version": "0.1.0",
   "summary": "Stops DJI's updater so no app can install firmware on the goggles.",
-  "description": "Stops the goggles' own update service while tinkerglass runs, so DJI Fly and DJI Assistant 2 have nothing to send firmware to. It waits until the updater has been idle for a while and never stops a running update. No DJI file is changed: switch it off, or restart the goggles without tinkerglass, and updates work again.",
+  "description": "Stops the goggles' own update service while tinkerglass runs, so DJI Fly and DJI Assistant 2 have nothing to send firmware to. It waits until the updater has been idle for a while and never stops a running update. No DJI file is changed: switch it off, or restart the goggles without tinkerglass, and updates work again. While updates are blocked it can also report another firmware version to apps.",
   "authors": [
     {
       "name": "tfourj",
@@ -21,12 +21,14 @@
   "maturity": "alpha",
   "default": false,
   "capabilities": [
-    "stops DJI's update service (dji_upgrade) through DJI's own switch while blocking is on, and starts it again when it is turned off"
+    "stops DJI's update service (dji_upgrade) through DJI's own switch while blocking is on, and starts it again when it is turned off",
+    "if turned on, answers at the address of the stopped service (0x1c05) with another firmware version, and refuses updates"
   ],
   "build": {
     "preload": {
       "src": [
-        "src/update_block.c"
+        "src/update_block.c",
+        "src/spoof.c"
       ]
     }
   },
@@ -37,6 +39,31 @@
       "default": false,
       "live": true,
       "help": "Stops DJI's updater once it is idle. Turn off and restart the goggles before you update."
+    },
+    "spoof": {
+      "type": "bool",
+      "label": "Spoof reported firmware",
+      "default": false,
+      "live": true,
+      "when": {
+        "block": true
+      },
+      "help": "Apps see the version below instead of none."
+    },
+    "version": {
+      "type": "enum",
+      "label": "Reported version",
+      "default": "Latest",
+      "options": [
+        "Latest",
+        "Older"
+      ],
+      "live": true,
+      "when": {
+        "block": true,
+        "spoof": true
+      },
+      "help": "Goggles N3: 01.00.1500 or 01.00.0900. Goggles 3: 01.00.1700 or 01.00.1600."
     }
   },
   "home": {
