@@ -8,7 +8,7 @@
   "sdk": "^1.0.0",
   "id": "tfourj_update_blocker",
   "name": "Update Blocker",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "summary": "Stops DJI's updater so no app can install firmware on the goggles.",
   "description": "Stops the goggles' own update service while tinkerglass runs, so DJI Fly and DJI Assistant 2 have nothing to send firmware to. It waits until the updater has been idle for a while and never stops a running update. No DJI file is changed: switch it off, or restart the goggles without tinkerglass, and updates work again. While updates are blocked it can also report another firmware version to apps.",
   "authors": [
