@@ -27,7 +27,7 @@ To update the goggles, turn the setting off and restart them first.
 The stock version is read from the goggles on the Goggles N3, and fixed in the mod on the Goggles 3.
 
 With an older version apps may offer an update, which is refused. With the newest one they should not offer any. On a
-Goggles N3 reporting `01.00.0900`, an update was refused with code `0xe0`.
+Goggles N3 reporting `01.00.0900`, both apps offered an update and it failed to start.
 
 ## How it works
 
@@ -39,39 +39,31 @@ DJI Fly and DJI Assistant 2 send firmware to the service `dji_upgrade`. The mod 
 - While blocked, apps may not be able to read the firmware version from the goggles.
 - With **Spoof reported firmware** on, the mod answers version requests in the updater's place and refuses everything else.
   The installed firmware is not changed.
-- DJI Fly shows the reported version, but its manual check for updates does not finish while updates are blocked.
 
-### DJI Fly's manual check for updates
+### What the apps need
 
-It most likely waits for the updater to register with the app, which a stopped updater does not do. From the logs of a
-Goggles 3:
+DJI Fly and Assistant only finish their check once the updater has registered with them. While it is stopped, the mod
+does what it would do:
 
-| Step | Updater running | Updates blocked, version spoofed |
-|---|---|---|
-| DJI Fly asks for the release | Answered | Answered by the mod |
-| The updater registers with DJI Fly | Yes | No |
-| DJI Fly asks for the signed firmware config | Answered | Never asked |
-| DJI Fly asks for the module version | Answered | Never asked |
+| Step | Answer |
+|---|---|
+| Registration, every second | The mod sends it to both apps |
+| Release and module version | The reported ones |
+| Signed firmware config | DJI's own file of the reported version |
+| List of the installed modules | The one on the goggles, with the reported version in it |
+| Start of an update | Refused |
 
-Nothing is installed while it waits.
+Assistant checks DJI's signature on the config, so the mod has the unchanged files in `assets/`.
 
-## Configs of other versions
+## Add a version
 
-DJI Assistant 2 checks DJI's signature on the config of the reported version. The goggles only have the one of the
-installed version, so for another one add it yourself. Get it from the files of that update:
+Get the config from the files of the update:
 
 ```sh
 python3 tools/extract_config.py <folder or file of the update>
 ```
 
-Then copy it to the goggles, here for the Goggles N3, and pick the version again:
-
-```sh
-adb push out/configs/zv300/01.00.0900.cfg.sig /data/tinkerglass/data/tfourj_update_blocker/
-```
-
-The script also prints the line that `src/spoof.c` needs to report a new version. The configs are DJI's files, so do not
-publish them.
+It saves it to `assets/` and prints the line for the table in `src/spoof.c`.
 
 ## Build
 
@@ -93,7 +85,7 @@ Test the version answers:
 python3 test/responder_test.py
 ```
 
-Test the config extraction:
+Test the config extraction and the configs in `assets/`:
 
 ```sh
 python3 test/extract_config_test.py
