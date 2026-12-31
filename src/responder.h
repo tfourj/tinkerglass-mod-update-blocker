@@ -125,8 +125,8 @@ static inline void vs_report(const vs_firmware *fw, vs_file *config, vs_file *in
     vs_replace(info, module, text);
 }
 
-/* For goggles without DJI's config: the reported release in DJI's container with one part and no signature, which DJI Fly
- * does not check, then the few fields that it needs. Returns its size. */
+/* For goggles without DJI's config: the reported release in DJI's container with one part and no signature,
+ * which DJI Fly does not check, then the few fields that it needs. Returns its size. */
 static inline size_t vs_config(const vs_firmware *fw, uint8_t out[VS_CONFIG_MAX]) {
     char release[16];
     snprintf(release, sizeof release, "%02u.%02u.%04u", fw->release[0] % 100, fw->release[1] % 100,
