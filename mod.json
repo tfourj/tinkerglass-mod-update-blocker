@@ -25,6 +25,9 @@
     "stops DJI's update service (dji_upgrade) through DJI's own switch while blocking is on, and starts it again when it is turned off",
     "if turned on, answers at the address of the stopped service (0x1c05) with another firmware version, and refuses updates"
   ],
+  "assets": [
+    "assets/*.cfg.sig"
+  ],
   "build": {
     "preload": {
       "src": [

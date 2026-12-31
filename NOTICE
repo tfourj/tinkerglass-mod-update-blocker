@@ -23,5 +23,7 @@ Licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
 
 Licensed under the GNU Affero General Public License v3.0 or later. See LICENSE.
 
+The files assets/*.cfg.sig are DJI's firmware configs, unchanged. They are not covered by the license above.
+
 Not affiliated with, authorized, or endorsed by DJI. DJI, Goggles 3, and related
 product names are trademarks of SZ DJI Technology Co., Ltd.
