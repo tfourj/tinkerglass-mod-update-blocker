@@ -24,11 +24,23 @@ To update the goggles, turn the setting off and restart them first.
 | Latest | `01.00.1500` | `01.00.1700` |
 | Stock (installed) | `01.00.1500` | `01.00.1600` |
 | Older | `01.00.0900` | `01.00.1600` |
+| SD card | From your file | From your file |
 
 The stock version is read from the goggles on the Goggles N3, and fixed in the mod on the Goggles 3.
 
 With an older version apps may offer an update, which is refused. With the newest one they should not offer any. With
 the older version both apps offered an update on a Goggles N3 and a Goggles 3, and it failed to start.
+
+### Version from the SD card
+
+To report a version that the mod doesn't have:
+
+1. Get DJI's config with `tools/extract_config.py`, see [Add a version](#add-a-version).
+2. Save it as `update-blocker.cfg.sig` in the top folder of the SD card.
+3. Set **Reported version** to **SD card**.
+
+The mod keeps a copy, so the card can be removed. It reports the latest version if the file is missing, damaged or for
+other goggles, and the status says so. Don't edit the file: Assistant checks its signature.
 
 ## How it works
 
