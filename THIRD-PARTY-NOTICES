@@ -1,0 +1,12 @@
+The files in assets/ are DJI's signed firmware configs, unchanged. They are Copyright (c) SZ DJI Technology Co., Ltd.
+and not covered by this mod's license. They come from DJI's firmware updates:
+
+  zv300-01.00.0900.cfg.sig   Goggles N3, 01.00.0900
+  zv300-01.00.1500.cfg.sig   Goggles N3, 01.00.1500
+  zv902-01.00.1600.cfg.sig   Goggles 3, 01.00.1600
+  zv902-01.00.1700.cfg.sig   Goggles 3, 01.00.1700
+
+The rest of this mod contains no third-party code, fonts or assets.
+
+It is built against the tinkerglass mod SDK headers (tg.h, tg_status.h), which are
+part of tinkerglass (AGPL-3.0-or-later; see NOTICE and LICENSE).
