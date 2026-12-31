@@ -8,6 +8,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -47,6 +48,7 @@ static const version G3[] = {
 
 static const tg_host *H;
 static vs_firmware FW;
+static vs_file CONFIG, INFO;
 static _Atomic(const char *) g_detail;
 
 static int setting(const char *key) {
@@ -115,7 +117,7 @@ static int send_to(int fd, unsigned address, const uint8_t *message, int size) {
     return sendto(fd, message, (size_t)size, 0, (struct sockaddr *)&a, len) == size;
 }
 
-/* Tells the app every second that there is an updater. */
+/* Tells the apps every second that there is an updater. */
 static void send_registration(int fd) {
     static time_t last;
     static unsigned sequence;
@@ -124,15 +126,17 @@ static void send_registration(int fd) {
     if (now.tv_sec == last) return;
     last = now.tv_sec;
     uint8_t out[VS_MESSAGE_MAX];
-    send_to(fd, 0x1c01, out, vs_registration(&FW, ++sequence, out));
+    send_to(fd, 0x1c01, out, vs_registration(&FW, VS_APP, ++sequence, out));
+    send_to(fd, 0x1c01, out, vs_registration(&FW, VS_PC, ++sequence, out));
 }
 
-static void log_registration(const uint8_t *in, ssize_t n) {
-    static int result_before = -1;
+static void log_registration(unsigned sender, const uint8_t *in, ssize_t n) {
+    static int before[2] = { -1, -1 };
     const int result = n > VS_HEADER ? in[VS_HEADER] : 0xff;
-    if (result == result_before) return;
-    result_before = result;
-    TG_LOG(H, TG_INFO, "the app answered the registration: 0x%02x", result);
+    int *const last = &before[sender == VS_PC];
+    if (result == *last) return;
+    *last = result;
+    TG_LOG(H, TG_INFO, "%s answered the registration: 0x%02x", sender == VS_PC ? "Assistant" : "DJI Fly", result);
 }
 
 static void answer(int fd) {
@@ -142,7 +146,7 @@ static void answer(int fd) {
     if (n <= 0) return;
     int size = vs_answer(&FW, in, (size_t)n, &rq, out);
     if (size < 0) TG_LOG(H, TG_WARN, "unknown message, %zd bytes", n);
-    if (size == 0 && rq.set == 0 && rq.id == VS_REGISTER && rq.sender == VS_APP) log_registration(in, n);
+    if (size == 0 && rq.set == 0 && rq.id == VS_REGISTER) log_registration(rq.sender, in, n);
     if (size <= 0) return;
     int sent = send_to(fd, rq.sender == 0x1e07 ? 0x1e07 : 0x1c01, out, size);
     const int refused = out[VS_HEADER] != 0;
@@ -151,27 +155,51 @@ static void answer(int fd) {
     const unsigned key = rq.sender << 16 | (rq.set & 0xff) << 8 | (rq.id & 0xff);
     if (sent && refused && key == refused_before) return;
     if (sent && refused) refused_before = key;
-    TG_LOG(H, sent ? TG_INFO : TG_WARN, "%02x/%02x from %04x: %s%s", rq.set, rq.id, rq.sender,
+    /* a file is read in many parts: only the first one is logged */
+    if (sent && rq.id == 0x4f && n >= VS_HEADER + 5 && vs_get32(in + VS_HEADER + 1)) return;
+    char type[8] = "";
+    if (rq.id == 0x4f && n > VS_HEADER) snprintf(type, sizeof type, " (%u)", in[VS_HEADER]);
+    TG_LOG(H, sent ? TG_INFO : TG_WARN, "%02x/%02x%s from %04x: %s%s", rq.set, rq.id, type, rq.sender,
            refused ? "refused" : "answered", sent ? "" : ", not sent");
+}
+
+static void read_file(const char *path, vs_file *f) {
+    f->size = 0;
+    const int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    ssize_t n;
+    while (f->size < sizeof f->data && (n = read(fd, f->data + f->size, sizeof f->data - f->size)) > 0) {
+        f->size += (size_t)n;
+    }
+    close(fd);
+    if (f->size == sizeof f->data) f->size = 0;
 }
 
 static void set_version(const version *v) {
     memcpy(FW.release, v->release, sizeof FW.release);
     memcpy(FW.module, v->module, sizeof FW.module);
+    read_file("/data/upgrade/" TG_PLATFORM "/" TG_PLATFORM ".cfg.sig", &CONFIG);
+    read_file("/data/upgrade/device_info.json", &INFO);
+    vs_report(&FW, &CONFIG, &INFO);
+    TG_LOG(H, TG_INFO, "DJI's config: %zu bytes, module list: %zu bytes", CONFIG.size, INFO.size);
 }
 
 static void *serve(void *arg) {
     (void)arg;
     int fd = -1;
+    const version *reported = NULL;
     for (;;) {
         int wanted = setting("spoof") && setting("block") && updater_stopped();
         const version *v = wanted ? chosen_version() : NULL;
-        if (v) set_version(v);
         if (fd >= 0 && !wanted) {
             close(fd);
             fd = -1;
         }
-        if (fd < 0 && wanted) fd = take_address();
+        const int taken = fd < 0 && wanted && (fd = take_address()) >= 0;
+        if (fd >= 0 && (taken || v != reported)) {
+            set_version(v);
+            reported = v;
+        }
         if (fd >= 0) send_registration(fd);
         const char *detail = fd >= 0 ? v->reporting : NULL;
         if (detail != atomic_exchange(&g_detail, detail)) {
@@ -188,6 +216,10 @@ const char *spoof_detail(void) { return atomic_load(&g_detail); }
 void spoof_init(const tg_host *host) {
     H = host;
     FW.board = is_n3() ? TG_PLATFORM " gl Ver.02" : TG_PLATFORM " gl Ver.04";
+    FW.product = is_n3() ? "ZV300" : "ZV902";
+    FW.flags = is_n3() ? VS_STAR : 0;
+    FW.config = &CONFIG;
+    FW.info = &INFO;
     pthread_t thread;
     if (pthread_create(&thread, NULL, serve, NULL) != 0) {
         TG_LOG(H, TG_ERROR, "cannot start the responder");

@@ -29,15 +29,21 @@ def parse_package(data):
     return "%02d.%02d.%02d%02d" % tuple(data[9:13][::-1])
 
 
-def read_config(program, goggles, length=256):
-    """Asks for the config in parts, then finds the XML in it the way DJI Fly does."""
-    config, left = b"", 1
+def read_file(program, goggles, kind=1, length=256):
+    """Asks for a file in parts."""
+    content, left = b"", 1
     while left:
-        wanted = request(0x4F, b"\1" + struct.pack("<II", len(config), length))
+        wanted = request(0x4F, struct.pack("<BII", kind, len(content), length))
         data = reply(ask(program, wanted, goggles=goggles)[0], 0x4F)
         result, size, left = struct.unpack_from("<BII", data)
         assert result == 0 and 0 < size == len(data) - 9 <= 256
-        config += data[9:]
+        content += data[9:]
+    return content
+
+
+def read_config(program, goggles, length=256):
+    """Finds the XML in the config the way DJI Fly does."""
+    config = read_file(program, goggles, 1, length)
     header, signature = struct.unpack_from("<II", config, 0x10)
     parts, = struct.unpack_from("<I", config, 0x9C)
     offset, size = struct.unpack_from("<II", config, 0xC4)
@@ -61,6 +67,26 @@ def reply(result, command, receiver=PHONE):
     assert HEADER.unpack(data[:24]) == (0xDEAD1221, 0, receiver, UPDATER, 0, 0x4321, 0xC0, command, size - 24, 0)
     return data[24:]
 
+
+def check_registration(goggles, receiver, flags, *files):
+    size, data = ask(program, goggles=(*goggles, f"{receiver:x}", *files))[0]
+    assert HEADER.unpack(data[:24]) == (0xDEAD1221, 0, receiver, UPDATER, 0, 0x4321, 0x40, 0x82, 64, 0)
+    product, *fields = struct.unpack("<32sIIIB19s", data[24:])
+    assert size == 88 and product.rstrip(b"\0").decode() == goggles[0][:5].upper()
+    assert fields == [UPDATER, 0, UPDATER, flags, bytes(19)]
+
+
+# Shaped like DJI's files on the goggles.
+CONFIG = b"IM*H" + bytes(0x25C) + b"""<?xml version="1.0" encoding="utf-8"?>
+<dji><device id="zv300"><firmware formal="01.00.1500"><release version="01.00.1500" antirollback="0">
+<module id="2805" version="10.00.69.07" size="1">zv300_2805_v10.00.69.07_20261217.ar0.pro.fw.sig</module>
+<module id="1403" version="48.00.07.47" size="1">zv300_1403_v48.00.07.47_20260113.pro.fw.sig</module>
+</release></firmware></device></dji>
+"""
+INFO = b"""{"device_list": [{"device_name": "ZV300", "version": "01.00.15.00", "module_list": [
+{"module_name": "ZV300_E3T", "version": "10.00.69.07", "loader": "10.00.69.07"},
+{"module_name": "ZV300_GFSK", "version": "-"}], "backup_package_list": [
+{"package_name": "zv300_2805_v10.00.69.07_20261217.ar0.pro.fw.sig"}]}]}"""
 
 with tempfile.TemporaryDirectory() as folder:
     program = folder + "/responder"
@@ -90,10 +116,27 @@ with tempfile.TemporaryDirectory() as folder:
             past = request(0x4F, b"\1" + struct.pack("<II", offset, 256))
             assert reply(ask(program, past, goggles=goggles)[0], 0x4F) == bytes(9)
 
-        size, data = ask(program, goggles=(*goggles, "register"))[0]
-        assert HEADER.unpack(data[:24]) == (0xDEAD1221, 0, PHONE, UPDATER, 0, 0x4321, 0x40, 0x82, 64, 0)
-        product, updater = struct.unpack("<32sI28x", data[24:])
-        assert size == 88 and product.rstrip(b"\0").decode() == board[:5] and updater == UPDATER
+        for receiver in PHONE, PC:
+            check_registration(goggles, receiver, 4 if goggles[0] == N3[0] else 0)
+
+        # With DJI's files of the installed 01.00.1500: all versions in them are the reported ones.
+        files = folder + "/config", folder + "/info"
+        for path, content in zip(files, (CONFIG, INFO)):
+            with open(path, "wb") as f:
+                f.write(content)
+        with_files = *goggles, "0", *files
+        dotted = f"{release[:8]}.{release[8:]}"
+        expected = CONFIG.replace(b"01.00.1500", release.encode()).replace(b"10.00.69.07", module.encode())
+        assert read_file(program, with_files) == expected
+        expected = INFO.replace(b"01.00.15.00", dotted.encode()).replace(b"10.00.69.07", module.encode())
+        assert read_file(program, with_files, 5) == expected
+        check_registration(goggles, PC, 6 if goggles[0] == N3[0] else 2, *files)
+
+        # A config without versions is not used, and the module list then neither.
+        with open(files[0], "wb") as f:
+            f.write(b"IM*H" + bytes(600))
+        assert read_file(program, with_files) == config
+        assert reply(ask(program, request(0x4F, b"\5" + bytes(8)), goggles=with_files)[0], 0x4F) == b"\xe0"
 
     # Everything that starts or feeds an update is refused, and so are the other files.
     for command in (0x07, 0x08, 0x09, 0x0A, 0x0B, 0x2A, 0x41, 0x42, 0x83, 0x84, 0x85):
