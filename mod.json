@@ -19,6 +19,7 @@
   ],
   "license": "AGPL-3.0-or-later",
   "maturity": "beta",
+  "images": ["screenshots/settings.webp"],
   "default": false,
   "capabilities": [
     "stops DJI's update service (dji_upgrade) through DJI's own switch while blocking is on, and starts it again when it is turned off",
