@@ -159,4 +159,22 @@ with tempfile.TemporaryDirectory() as folder:
     broken = [good[:-1], b"\0" + good[1:], good + b"\0", b"\0"]
     assert [size for size, _ in ask(program, *silent)] == [0] * len(silent)
     assert [size for size, _ in ask(program, *broken)] == [-1] * len(broken)
+
+    # The versions in DJI's configs, and which configs are not used.
+    def read_versions(platform, content):
+        with open(folder + "/card", "wb") as f:
+            f.write(content)
+        return subprocess.run([program, "read", platform, folder + "/card"], capture_output=True, text=True,
+                              check=True).stdout.split()
+
+    for goggles in (N3, G3, *others):
+        board, release, module = goggles
+        with open(f"assets/{board[:5]}-{release}.cfg.sig", "rb") as f:
+            config = f.read()
+        assert read_versions(board[:5], config) == ["0", release, module]
+        assert read_versions("zv902" if board[:5] == "zv300" else "zv300", config) == ["2"]
+        for bad in (b"", config[:100], config[:-1], config + b"\0", b"X" + config[1:],
+                    config.replace(b'id="2805"', b'id="2806"'), config.replace(b"formal=", b"normal="),
+                    config.replace(release.encode(), b"01.00.x" + release.encode()[-3:])):
+            assert read_versions(board[:5], bad) == ["1"]
 print("ok")

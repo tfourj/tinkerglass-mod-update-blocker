@@ -101,6 +101,22 @@ static inline int vs_is_config_of(const vs_firmware *fw, const vs_file *f) {
            vs_find(f, "formal=\"", release, sizeof release) == 0 && !strcmp(release, text);
 }
 
+enum { VS_CONFIG_OK, VS_CONFIG_BAD, VS_CONFIG_OTHER };
+
+/* Reads the versions from a whole config of these goggles, such as zv300. Does not check its signature. */
+static inline int vs_read_config(const vs_file *f, const char *platform, unsigned release[3], unsigned module[4]) {
+    char device[6], text[11], dotted[12], end;
+    if (f->size <= VS_CONFIG_HEADER || memcmp(f->data, "IM*H", 4) || vs_get32(f->data + 8) != f->size ||
+        vs_find(f, "<device id=\"", device, sizeof device) < 0 ||
+        vs_find(f, "formal=\"", text, sizeof text) < 0 ||
+        vs_find(f, "id=\"2805\" version=\"", dotted, sizeof dotted) < 0 ||
+        sscanf(text, "%2u.%2u.%4u%c", &release[0], &release[1], &release[2], &end) != 3 ||
+        vs_parse(dotted, module) < 0) {
+        return VS_CONFIG_BAD;
+    }
+    return strcmp(device, platform) ? VS_CONFIG_OTHER : VS_CONFIG_OK;
+}
+
 /* Puts the reported version into DJI's files, in place of the installed one. They stay as they are if it
  * is the same: an edited config has no valid signature, which only Assistant checks. Without a config
  * that names both versions neither file is used. */

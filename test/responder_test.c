@@ -1,6 +1,7 @@
 /* Answers one message, in hex on each line of stdin, as hex on stdout, or prints the registration for the
  * receiver in the fourth argument. The fifth and sixth are the goggles' config and module list.
  * The seventh is the mod's own config. An eighth prints the device registration instead.
+ * With "read", a platform and a config it prints the result and the versions in the config.
  * test/responder_test.py runs it.
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later */
@@ -18,6 +19,17 @@ static void load(const char *path, vs_file *f) {
 int main(int argc, char **argv) {
     static char line[8192];
     unsigned r[3], m[4], bad[4];
+    if (argc == 4 && !strcmp(argv[1], "read")) {
+        static vs_file f;
+        load(argv[3], &f);
+        const int result = vs_read_config(&f, argv[2], r, m);
+        printf("%d", result);
+        if (result == VS_CONFIG_OK) {
+            printf(" %02u.%02u.%04u %02u.%02u.%02u.%02u", r[0], r[1], r[2], m[0], m[1], m[2], m[3]);
+        }
+        printf("\n");
+        return 0;
+    }
     if (argc < 4 || sscanf(argv[2], "%u.%u.%u", &r[0], &r[1], &r[2]) != 3) return 1;
     if (vs_parse(argv[3], m) < 0 || !vs_parse("", bad) || !vs_parse("1.2.3", bad) || !vs_parse("1.2.3.4x", bad)) return 1;
     static vs_file config, info;
