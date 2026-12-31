@@ -3,6 +3,7 @@
 import struct
 import subprocess
 import tempfile
+import xml.etree.ElementTree as xml
 
 # Board, release and module version. The first two are the Goggles N3 and Goggles 3.
 N3 = ("zv300 gl Ver.02", "01.00.0900", "10.00.59.41")
@@ -26,6 +27,22 @@ def parse_version(data):
 
 def parse_package(data):
     return "%02d.%02d.%02d%02d" % tuple(data[9:13][::-1])
+
+
+def read_config(program, goggles, length=256):
+    """Asks for the config in parts, then finds the XML in it the way DJI Fly does."""
+    config, left = b"", 1
+    while left:
+        wanted = request(0x4F, b"\1" + struct.pack("<II", len(config), length))
+        data = reply(ask(program, wanted, goggles=goggles)[0], 0x4F)
+        result, size, left = struct.unpack_from("<BII", data)
+        assert result == 0 and 0 < size == len(data) - 9 <= 256
+        config += data[9:]
+    header, signature = struct.unpack_from("<II", config, 0x10)
+    parts, = struct.unpack_from("<I", config, 0x9C)
+    offset, size = struct.unpack_from("<II", config, 0xC4)
+    assert config[:4] == b"IM*H" and parts == 1 and header + signature + offset + size == len(config)
+    return config, xml.fromstring(config[-size:])
 
 
 def ask(program, *messages, goggles=N3):
@@ -65,10 +82,18 @@ with tempfile.TemporaryDirectory() as folder:
         assert parse_package(reply(answers[1], 0x4F)) == release
         assert parse_package(reply(answers[2], 0x4F, PC)) == release
 
-    # Everything that starts or feeds an update is refused, and so is the signed config.
+        config, root = read_config(program, goggles)
+        assert root.find("device").get("id") == board[:5]
+        assert root.find("device/firmware/release").get("version") == release
+        assert read_config(program, goggles, 100)[0] == read_config(program, goggles, 4096)[0] == config
+        for offset in len(config), len(config) + 1, 0xFFFFFFFF:
+            past = request(0x4F, b"\1" + struct.pack("<II", offset, 256))
+            assert reply(ask(program, past, goggles=goggles)[0], 0x4F) == bytes(9)
+
+    # Everything that starts or feeds an update is refused, and so are the other files.
     for command in (0x07, 0x08, 0x09, 0x0A, 0x0B, 0x2A, 0x41, 0x42, 0x83, 0x84, 0x85):
         assert reply(ask(program, request(command, b"\4" + bytes(15)))[0], command) == b"\xe0"
-    assert reply(ask(program, request(0x4F, b"\1" + struct.pack("<II", 0, 256)))[0], 0x4F) == b"\xe0"
+    assert reply(ask(program, request(0x4F, b"\5" + struct.pack("<II", 0, 256)))[0], 0x4F) == b"\xe0"
     assert reply(ask(program, request(0x4F))[0], 0x4F) == b"\xe0"
 
     # No answer to replies, to messages that want none, and to other addresses. Broken messages are told apart.
