@@ -80,5 +80,9 @@
   },
   "page": {
     "status": true
+  },
+  "links": {
+    "source": "https://github.com/tfourj/tinkerglass-mod-update-blocker",
+    "issues": "https://github.com/tfourj/tinkerglass-mod-update-blocker/issues"
   }
 }
