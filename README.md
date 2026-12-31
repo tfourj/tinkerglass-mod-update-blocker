@@ -19,6 +19,7 @@ To update the goggles, turn the setting off and restart them first.
 | Choice | Goggles N3 | Goggles 3 |
 |---|---|---|
 | Latest | `01.00.1500` | `01.00.1700` |
+| Stock (installed) | `01.00.1500` | `01.00.1600` |
 | Older | `01.00.0900` | `01.00.1600` |
 
 With an older version apps may offer an update, which is refused. With the newest one they should not offer any. On a

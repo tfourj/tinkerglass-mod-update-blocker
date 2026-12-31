@@ -56,6 +56,7 @@
       "default": "Latest",
       "options": [
         "Latest",
+        "Stock",
         "Older"
       ],
       "live": true,
@@ -63,7 +64,7 @@
         "block": true,
         "spoof": true
       },
-      "help": "Goggles N3: 01.00.1500 or 01.00.0900. Goggles 3: 01.00.1700 or 01.00.1600."
+      "help": "Latest: DJI's newest, so apps offer no update (N3 01.00.1500, Goggles 3 01.00.1700). Stock: the version installed on the goggles. Older: makes apps offer an update, which is refused (N3 01.00.0900, Goggles 3 01.00.1600)."
     }
   },
   "home": {

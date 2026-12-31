@@ -29,15 +29,18 @@ typedef struct {
     unsigned release, module[4];
 } version;
 
-/* The versions of each goggles model, as in DJI's configs: "Latest", so that apps offer no update, and
- * "Older", so that they do. The choices in mod.json are the same on both models. */
-enum { LATEST, OLDER };
+/* The versions of each goggles model, as in DJI's configs: "Latest", so that apps offer no update,
+ * "Older", so that they do, and "Stock", the installed one, which is the only one that "platforms" in
+ * mod.json allows. The choices in mod.json are the same on both models. */
+enum { LATEST, STOCK, OLDER };
 static const version N3[] = {
     [LATEST] = { "Reporting 01.00.1500 to apps", 1500, { 10, 0, 69, 7 } },
+    [STOCK] = { "Reporting 01.00.1500 to apps", 1500, { 10, 0, 69, 7 } },
     [OLDER] = { "Reporting 01.00.0900 to apps", 900, { 10, 0, 59, 41 } },
 };
 static const version G3[] = {
     [LATEST] = { "Reporting 01.00.1700 to apps", 1700, { 10, 0, 69, 7 } },
+    [STOCK] = { "Reporting 01.00.1600 to apps", 1600, { 10, 0, 67, 17 } },
     [OLDER] = { "Reporting 01.00.1600 to apps", 1600, { 10, 0, 67, 17 } },
 };
 
@@ -54,8 +57,8 @@ static int is_n3(void) { return !strcmp(TG_PLATFORM, "zv300"); }
 
 static const version *chosen_version(void) {
     char v[16] = "";
-    int older = H->cfg_get(NULL, "version", v, sizeof v) > 0 && !strcmp(v, "Older");
-    return &(is_n3() ? N3 : G3)[older ? OLDER : LATEST];
+    H->cfg_get(NULL, "version", v, sizeof v);
+    return &(is_n3() ? N3 : G3)[!strcmp(v, "Stock") ? STOCK : !strcmp(v, "Older") ? OLDER : LATEST];
 }
 
 static int updater_stopped(void) {
