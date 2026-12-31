@@ -5,6 +5,8 @@ firmware on the goggles.
 
 For the Goggles N3 (`01.00.1500`) and Goggles 3 (`01.00.1600`). Tested on both.
 
+![Update Blocker on the goggles](screenshots/settings.webp)
+
 ## Use
 
 Turn on **Block firmware updates** on the mod's page. The status changes to **Updates blocked** once the
