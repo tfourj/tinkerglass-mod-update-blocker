@@ -23,7 +23,7 @@
   "default": false,
   "capabilities": [
     "stops DJI's update service (dji_upgrade) through DJI's own switch while blocking is on, and starts it again when it is turned off",
-    "if turned on, answers at the address of the stopped service (0x1c05) with another firmware version, and refuses updates"
+    "while blocking is on and unless turned off, answers at the address of the stopped service (0x1c05) with another firmware version, and refuses updates"
   ],
   "assets": [
     "assets/*.cfg.sig"
@@ -47,7 +47,7 @@
     "spoof": {
       "type": "bool",
       "label": "Spoof reported firmware",
-      "default": false,
+      "default": true,
       "live": true,
       "when": {
         "block": true

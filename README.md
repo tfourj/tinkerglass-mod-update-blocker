@@ -14,7 +14,8 @@ updater has been idle for 5 seconds. After an update, restart the goggles once m
 
 To update the goggles, turn the setting off and restart them first.
 
-**Spoof reported firmware** is off by default and shown only while **Block firmware updates** is on. Reconnect the app after changing it.
+**Spoof reported firmware** is on by default, reports the latest version and is shown only while
+**Block firmware updates** is on. Reconnect the app after changing it.
 
 **Reported version** picks what apps see, and the status shows it:
 
