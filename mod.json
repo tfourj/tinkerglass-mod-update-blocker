@@ -1,0 +1,50 @@
+{
+  "$schema": "https://tinkerglass.org/contract/mod.schema.json",
+  "schema": 3,
+  "platforms": {
+    "zv300": "1.0.1500",
+    "zv902": "1.0.1600"
+  },
+  "sdk": "^1.0.0",
+  "id": "tfourj_update_blocker",
+  "name": "Update Blocker",
+  "version": "0.1.0",
+  "summary": "Stops DJI's updater so no app can install firmware on the goggles.",
+  "description": "Stops the goggles' own update service while tinkerglass runs, so DJI Fly and DJI Assistant 2 have nothing to send firmware to. It waits until the updater has been idle for a while and never stops a running update. No DJI file is changed: switch it off, or restart the goggles without tinkerglass, and updates work again.",
+  "authors": [
+    {
+      "name": "tfourj",
+      "github": "https://github.com/tfourj"
+    }
+  ],
+  "license": "AGPL-3.0-or-later",
+  "maturity": "alpha",
+  "default": false,
+  "capabilities": [
+    "stops DJI's update service (dji_upgrade) through DJI's own switch while blocking is on, and starts it again when it is turned off"
+  ],
+  "build": {
+    "preload": {
+      "src": [
+        "src/update_block.c"
+      ]
+    }
+  },
+  "config": {
+    "block": {
+      "type": "bool",
+      "label": "Block firmware updates",
+      "default": false,
+      "live": true,
+      "help": "Stops DJI's updater once it is idle. Turn off and restart the goggles before you update."
+    }
+  },
+  "home": {
+    "glyph": "settings",
+    "idle": "Not loaded",
+    "hint": "Turn on in Mods, Update Blocker"
+  },
+  "page": {
+    "status": true
+  }
+}
