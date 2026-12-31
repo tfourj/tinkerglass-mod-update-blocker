@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""Saves DJI's signed config from update files, named the way the mod reads it, and prints its versions for spoof.c.
+"""Saves DJI's signed config from update files to assets/, and prints its versions for src/spoof.c.
 
 Takes folders, .cfg.sig files, ZIPs, and packages with everything in one uncompressed file:
 python3 tools/extract_config.py ~/Downloads/zv300-01.00.1500
-
-The configs are DJI's files: do not commit or publish them.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -63,7 +61,7 @@ def read_configs(path):
 def main():
     parser = argparse.ArgumentParser(description="Save DJI's signed config from update files.")
     parser.add_argument("files", nargs="+", type=pathlib.Path, help="folder or file of an update")
-    parser.add_argument("--out", type=pathlib.Path, default="out/configs", help="folder to save to (%(default)s)")
+    parser.add_argument("--out", type=pathlib.Path, default="assets", help="folder to save to (%(default)s)")
     args = parser.parse_args()
     saved = {}
     for path in args.files:
@@ -72,7 +70,7 @@ def main():
         for product, release, module, config in read_configs(path):
             if saved.setdefault((product, release), config) != config:
                 sys.exit(f"found two different configs of {product} {release}")
-            target = args.out / product / f"{release}.cfg.sig"
+            target = args.out / f"{product}-{release}.cfg.sig"
             if target.exists() and target.read_bytes() == config:
                 print(f"{target} is already there")
             else:
