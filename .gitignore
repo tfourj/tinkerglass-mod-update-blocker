@@ -10,4 +10,3 @@ __pycache__/
 *.o
 *.so
 *.zip
-*.cfg.sig
