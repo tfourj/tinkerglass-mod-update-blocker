@@ -119,8 +119,14 @@ static void answer(int fd) {
     struct sockaddr_un a;
     socklen_t len = bus_name(&a, rq.sender == 0x1e07 ? 0x1e07 : 0x1c01);
     int sent = sendto(fd, out, (size_t)size, 0, (struct sockaddr *)&a, len) == size;
+    const int refused = out[VS_HEADER] != 0;
+    /* dji_blackbox asks for 21/05 every second */
+    static unsigned refused_before;
+    const unsigned key = rq.sender << 16 | (rq.set & 0xff) << 8 | (rq.id & 0xff);
+    if (sent && refused && key == refused_before) return;
+    if (sent && refused) refused_before = key;
     TG_LOG(H, sent ? TG_INFO : TG_WARN, "%02x/%02x from %04x: %s%s", rq.set, rq.id, rq.sender,
-           out[VS_HEADER] ? "refused" : "answered", sent ? "" : ", not sent");
+           refused ? "refused" : "answered", sent ? "" : ", not sent");
 }
 
 static void set_version(const version *v) {
