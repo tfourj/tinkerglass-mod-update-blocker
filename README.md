@@ -22,6 +22,8 @@ To update the goggles, turn the setting off and restart them first.
 | Stock (installed) | `01.00.1500` | `01.00.1600` |
 | Older | `01.00.0900` | `01.00.1600` |
 
+The stock version is read from the goggles on the Goggles N3, and fixed in the mod on the Goggles 3.
+
 With an older version apps may offer an update, which is refused. With the newest one they should not offer any. On a
 Goggles N3 reporting `01.00.0900`, an update was refused with code `0xe0`.
 

@@ -7,6 +7,7 @@
 #define VERSION_SPOOF_RESPONDER_H
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 /* A message between DJI's services on the goggles (duml_mb_logic in libduml_frwk.so), little endian:
@@ -42,6 +43,12 @@ static inline void vs_put32(uint8_t *p, uint32_t v) {
 
 static inline uint32_t vs_get32(const uint8_t *p) {
     return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+/* Reads a version such as 10.00.69.07. 0 ok. */
+static inline int vs_parse(const char *text, unsigned v[4]) {
+    char end;
+    return sscanf(text, "%2u.%2u.%2u.%2u%c", &v[0], &v[1], &v[2], &v[3], &end) == 4 ? 0 : -1;
 }
 
 static inline size_t vs_payload(const vs_firmware *fw, const vs_request *rq, const uint8_t *in, size_t n, uint8_t *out) {

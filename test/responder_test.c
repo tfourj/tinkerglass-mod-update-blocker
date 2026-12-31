@@ -7,9 +7,9 @@
 
 int main(int argc, char **argv) {
     static char line[8192];
-    unsigned r[3], m[4];
+    unsigned r[3], m[4], bad[4];
     if (argc < 4 || sscanf(argv[2], "%u.%u.%u", &r[0], &r[1], &r[2]) != 3) return 1;
-    if (sscanf(argv[3], "%u.%u.%u.%u", &m[0], &m[1], &m[2], &m[3]) != 4) return 1;
+    if (vs_parse(argv[3], m) < 0 || !vs_parse("", bad) || !vs_parse("1.2.3", bad) || !vs_parse("1.2.3.4x", bad)) return 1;
     const vs_firmware fw = { argv[1], { r[0], r[1], r[2] }, { m[0], m[1], m[2], m[3] } };
     while (fgets(line, sizeof line, stdin)) {
         uint8_t in[4096], out[VS_MESSAGE_MAX];

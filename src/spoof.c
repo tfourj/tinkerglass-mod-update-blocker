@@ -26,22 +26,22 @@
 
 typedef struct {
     const char *reporting;
-    unsigned release, module[4];
+    unsigned release[3], module[4];
 } version;
 
 /* The versions of each goggles model, as in DJI's configs: "Latest", so that apps offer no update,
- * "Older", so that they do, and "Stock", the installed one, which is the only one that "platforms" in
- * mod.json allows. The choices in mod.json are the same on both models. */
+ * "Older", so that they do, and "Stock", the installed one, for when read_stock cannot read it. The
+ * choices in mod.json are the same on both models. */
 enum { LATEST, STOCK, OLDER };
 static const version N3[] = {
-    [LATEST] = { "Reporting 01.00.1500 to apps", 1500, { 10, 0, 69, 7 } },
-    [STOCK] = { "Reporting 01.00.1500 to apps", 1500, { 10, 0, 69, 7 } },
-    [OLDER] = { "Reporting 01.00.0900 to apps", 900, { 10, 0, 59, 41 } },
+    [LATEST] = { "Reporting 01.00.1500 to apps", { 1, 0, 1500 }, { 10, 0, 69, 7 } },
+    [STOCK] = { "Reporting 01.00.1500 to apps", { 1, 0, 1500 }, { 10, 0, 69, 7 } },
+    [OLDER] = { "Reporting 01.00.0900 to apps", { 1, 0, 900 }, { 10, 0, 59, 41 } },
 };
 static const version G3[] = {
-    [LATEST] = { "Reporting 01.00.1700 to apps", 1700, { 10, 0, 69, 7 } },
-    [STOCK] = { "Reporting 01.00.1600 to apps", 1600, { 10, 0, 67, 17 } },
-    [OLDER] = { "Reporting 01.00.1600 to apps", 1600, { 10, 0, 67, 17 } },
+    [LATEST] = { "Reporting 01.00.1700 to apps", { 1, 0, 1700 }, { 10, 0, 69, 7 } },
+    [STOCK] = { "Reporting 01.00.1600 to apps", { 1, 0, 1600 }, { 10, 0, 67, 17 } },
+    [OLDER] = { "Reporting 01.00.1600 to apps", { 1, 0, 1600 }, { 10, 0, 67, 17 } },
 };
 
 static const tg_host *H;
@@ -55,10 +55,32 @@ static int setting(const char *key) {
 
 static int is_n3(void) { return !strcmp(TG_PLATFORM, "zv300"); }
 
+/* The installed version. DJI's updater writes the release to a property when it starts, such as
+ * 01.00.15.00 for 01.00.1500, before the mod stops it; not on the Goggles 3.
+ * Read only once it is stopped: during an update the property still has the old version. */
+static const version *read_stock(void) {
+    static char text[48];
+    static version stock;
+    if (stock.reporting) return &stock;
+    char release[PROP_VALUE_MAX] = "", module[PROP_VALUE_MAX] = "";
+    unsigned v[4];
+    __system_property_get("dji.prop.external_version", release);
+    __system_property_get("ro.dji.build.version", module);
+    if (vs_parse(release, v) < 0 || vs_parse(module, stock.module) < 0) return &(is_n3() ? N3 : G3)[STOCK];
+    stock.release[0] = v[0];
+    stock.release[1] = v[1];
+    stock.release[2] = v[2] * 100 + v[3];
+    snprintf(text, sizeof text, "Reporting %02u.%02u.%04u to apps", v[0], v[1], stock.release[2]);
+    stock.reporting = text;
+    TG_LOG(H, TG_INFO, "read the stock version from the goggles: %s, module %s", release, module);
+    return &stock;
+}
+
 static const version *chosen_version(void) {
     char v[16] = "";
     H->cfg_get(NULL, "version", v, sizeof v);
-    return &(is_n3() ? N3 : G3)[!strcmp(v, "Stock") ? STOCK : !strcmp(v, "Older") ? OLDER : LATEST];
+    if (!strcmp(v, "Stock")) return read_stock();
+    return &(is_n3() ? N3 : G3)[!strcmp(v, "Older") ? OLDER : LATEST];
 }
 
 static int updater_stopped(void) {
@@ -102,9 +124,7 @@ static void answer(int fd) {
 }
 
 static void set_version(const version *v) {
-    FW.release[0] = 1;
-    FW.release[1] = 0;
-    FW.release[2] = v->release;
+    memcpy(FW.release, v->release, sizeof FW.release);
     memcpy(FW.module, v->module, sizeof FW.module);
 }
 
@@ -113,8 +133,8 @@ static void *serve(void *arg) {
     int fd = -1;
     for (;;) {
         int wanted = setting("spoof") && setting("block") && updater_stopped();
-        const version *v = chosen_version();
-        set_version(v);
+        const version *v = wanted ? chosen_version() : NULL;
+        if (v) set_version(v);
         if (fd >= 0 && !wanted) {
             close(fd);
             fd = -1;
