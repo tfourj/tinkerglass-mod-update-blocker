@@ -1,6 +1,7 @@
 /* Answers one message, in hex on each line of stdin, as hex on stdout, or prints the registration for the
  * receiver in the fourth argument. The fifth and sixth are the goggles' config and module list.
- * The seventh is the mod's own config. test/responder_test.py runs it.
+ * The seventh is the mod's own config. An eighth prints the device registration instead.
+ * test/responder_test.py runs it.
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include <stdio.h>
@@ -35,7 +36,8 @@ int main(int argc, char **argv) {
     if (argc > 4) sscanf(argv[4], "%x", &receiver);
     if (receiver) {
         uint8_t out[VS_MESSAGE_MAX];
-        const int size = vs_registration(&fw, receiver, 0x4321, out);
+        const int size = argc > 8 ? vs_device_registration(&fw, receiver, 0x4321, out)
+                                  : vs_registration(&fw, receiver, 0x4321, out);
         printf("%d ", size);
         for (int i = 0; i < size; i++) printf("%02x", out[i]);
         printf("\n");

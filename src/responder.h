@@ -25,6 +25,7 @@
 #define VS_APP 0x0200
 #define VS_PC 0x0a01
 #define VS_REGISTER 0x82
+#define VS_REGISTER_DEVICE 0x81
 #define VS_REGISTRATION_SIZE 64
 #define VS_HAS_INFO 2
 #define VS_STAR 4
@@ -211,6 +212,16 @@ static inline int vs_registration(const vs_firmware *fw, unsigned receiver, unsi
     vs_put32(data + 40, VS_UPDATER);
     data[44] = (uint8_t)(fw->flags | (fw->info && fw->info->size ? VS_HAS_INFO : 0));
     return VS_HEADER + VS_REGISTRATION_SIZE;
+}
+
+/* The Goggles 3 also register as a device, without flags. Assistant starts no update before that, or before a
+ * registration with VS_STAR. */
+static inline int vs_device_registration(const vs_firmware *fw, unsigned receiver, unsigned sequence,
+                                         uint8_t out[VS_MESSAGE_MAX]) {
+    const int size = vs_registration(fw, receiver, sequence, out);
+    vs_put32(out + 16, VS_REGISTER_DEVICE);
+    out[VS_HEADER + 44] = 0;
+    return size;
 }
 
 /* The answer to one message, 0 if it gets none, -1 if it is not a valid one. */

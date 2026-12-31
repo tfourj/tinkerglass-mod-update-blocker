@@ -68,9 +68,9 @@ def reply(result, command, receiver=PHONE):
     return data[24:]
 
 
-def check_registration(goggles, receiver, flags, *files):
+def check_registration(goggles, receiver, flags, *files, command=0x82):
     size, data = ask(program, goggles=(*goggles, f"{receiver:x}", *files))[0]
-    assert HEADER.unpack(data[:24]) == (0xDEAD1221, 0, receiver, UPDATER, 0, 0x4321, 0x40, 0x82, 64, 0)
+    assert HEADER.unpack(data[:24]) == (0xDEAD1221, 0, receiver, UPDATER, 0, 0x4321, 0x40, command, 64, 0)
     product, *fields = struct.unpack("<32sIIIB19s", data[24:])
     assert size == 88 and product.rstrip(b"\0").decode() == goggles[0][:5].upper()
     assert fields == [UPDATER, 0, UPDATER, flags, bytes(19)]
@@ -131,6 +131,8 @@ with tempfile.TemporaryDirectory() as folder:
         expected = INFO.replace(b"01.00.15.00", dotted.encode()).replace(b"10.00.69.07", module.encode())
         assert read_file(program, with_files, 5) == expected
         check_registration(goggles, PC, 6 if goggles[0] == N3[0] else 2, *files)
+        for receiver in PHONE, PC:
+            check_registration(goggles, receiver, 0, *files, "", "device", command=0x81)
 
         # The mod's own config is only used for its own release.
         own = folder + "/own"
