@@ -39,6 +39,20 @@ DJI Fly and DJI Assistant 2 send firmware to the service `dji_upgrade`. The mod 
   The installed firmware is not changed.
 - DJI Fly shows the reported version, but its manual check for updates does not finish while updates are blocked.
 
+### DJI Fly's manual check for updates
+
+It most likely waits for the updater to register with the app, which a stopped updater does not do. From the logs of a
+Goggles 3:
+
+| Step | Updater running | Updates blocked, version spoofed |
+|---|---|---|
+| DJI Fly asks for the release | Answered | Answered by the mod |
+| The updater registers with DJI Fly | Yes | No |
+| DJI Fly asks for the signed firmware config | Answered | Never asked |
+| DJI Fly asks for the module version | Answered | Never asked |
+
+Nothing is installed while it waits.
+
 ## Build
 
 From a tinkerglass checkout:
