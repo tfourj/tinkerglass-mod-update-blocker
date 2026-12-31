@@ -55,6 +55,24 @@ Goggles 3:
 
 Nothing is installed while it waits.
 
+## Configs of other versions
+
+DJI Assistant 2 checks DJI's signature on the config of the reported version. The goggles only have the one of the
+installed version, so for another one add it yourself. Get it from the files of that update:
+
+```sh
+python3 tools/extract_config.py <folder or file of the update>
+```
+
+Then copy it to the goggles, here for the Goggles N3, and pick the version again:
+
+```sh
+adb push out/configs/zv300/01.00.0900.cfg.sig /data/tinkerglass/data/tfourj_update_blocker/
+```
+
+The script also prints the line that `src/spoof.c` needs to report a new version. The configs are DJI's files, so do not
+publish them.
+
 ## Build
 
 From a tinkerglass checkout:
@@ -73,4 +91,10 @@ Test the version answers:
 
 ```sh
 python3 test/responder_test.py
+```
+
+Test the config extraction:
+
+```sh
+python3 test/extract_config_test.py
 ```
