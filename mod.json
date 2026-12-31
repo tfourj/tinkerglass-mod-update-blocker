@@ -23,7 +23,8 @@
   "default": false,
   "capabilities": [
     "stops DJI's update service (dji_upgrade) through DJI's own switch while blocking is on, and starts it again when it is turned off",
-    "while blocking is on and unless turned off, answers at the address of the stopped service (0x1c05) with another firmware version, and refuses updates"
+    "while blocking is on and unless turned off, answers at the address of the stopped service (0x1c05) with another firmware version, and refuses updates",
+    "if the version is set to SD card, reads update-blocker.cfg.sig from the SD card and keeps a copy in its data folder"
   ],
   "assets": [
     "assets/*.cfg.sig"
@@ -61,14 +62,15 @@
       "options": [
         "Latest",
         "Stock",
-        "Older"
+        "Older",
+        "SD card"
       ],
       "live": true,
       "when": {
         "block": true,
         "spoof": true
       },
-      "help": "Latest: DJI's newest, so apps offer no update (N3 01.00.1500, Goggles 3 01.00.1700). Stock: the version installed on the goggles. Older: makes apps offer an update, which is refused (N3 01.00.0900, Goggles 3 01.00.1600)."
+      "help": "Latest: DJI's newest, so apps offer no update (N3 01.00.1500, Goggles 3 01.00.1700). Stock: the version installed on the goggles. Older: makes apps offer an update, which is refused (N3 01.00.0900, Goggles 3 01.00.1600). SD card: the version in DJI's config update-blocker.cfg.sig on the SD card."
     }
   },
   "home": {

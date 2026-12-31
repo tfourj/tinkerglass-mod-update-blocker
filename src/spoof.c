@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/system_properties.h>
 #include <sys/un.h>
 #include <time.h>
@@ -25,10 +26,13 @@
 #include "spoof.h"
 
 #define POLL_MS 500
+#define CARD_FILE "/mnt/media_rw/sdcard0/update-blocker.cfg.sig"
+#define CARD_CHECK_S 5
 
 typedef struct {
     const char *reporting;
     unsigned release[3], module[4];
+    const vs_file *config;     /* only of a version from the SD card */
 } version;
 
 /* The versions of each goggles model, as in DJI's configs: "Latest", so that apps offer no update,
@@ -79,10 +83,82 @@ static const version *read_stock(void) {
     return &stock;
 }
 
+/* Whether the file is there. It is empty if it is too big. */
+static int read_file(const char *path, vs_file *f) {
+    f->size = 0;
+    const int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    ssize_t n;
+    while (f->size < sizeof f->data && (n = read(fd, f->data + f->size, sizeof f->data - f->size)) > 0) {
+        f->size += (size_t)n;
+    }
+    close(fd);
+    if (f->size == sizeof f->data) f->size = 0;
+    return 1;
+}
+
+/* Keeps the config in the mod's data folder, for when the card is not in the goggles. */
+static void save_config(const char *folder, const char *path, const vs_file *f) {
+    static vs_file saved;
+    char part[272];
+    if (read_file(path, &saved) && saved.size == f->size && !memcmp(saved.data, f->data, f->size)) return;
+    mkdir(folder, 0755);
+    snprintf(part, sizeof part, "%s.part", path);
+    const int fd = open(part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) return;
+    const int written = write(fd, f->data, f->size) == (ssize_t)f->size;
+    if (close(fd) != 0 || !written || rename(part, path) != 0) unlink(part);
+}
+
+/* The version of the config on the SD card, else of the saved one, else the latest. A changed file gives
+ * another address, as serve() and the status card compare only that. */
+static const version *read_card(void) {
+    static version versions[2];
+    static vs_file files[2];
+    static char texts[2][80];
+    static int current;
+    static time_t checked;
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    if (versions[current].reporting && now.tv_sec - checked < CARD_CHECK_S) return &versions[current];
+    checked = now.tv_sec;
+
+    const int next = !current;
+    version *v = &versions[next];
+    vs_file *f = &files[next];
+    char folder[200], saved[256] = "";
+    if (H->path(TG_PATH_KIND_DATA, NULL, folder, sizeof folder) > 0) {
+        snprintf(saved, sizeof saved, "%s/update-blocker.cfg.sig", folder);
+    }
+    const int on_card = read_file(CARD_FILE, f), found = on_card || read_file(saved, f);
+    const int result = vs_read_config(f, TG_PLATFORM, v->release, v->module);
+    const char *problem = "";
+    if (result == VS_CONFIG_OK) {
+        v->config = f;
+        if (on_card && saved[0]) save_config(folder, saved, f);
+    } else {
+        *v = (is_n3() ? N3 : G3)[LATEST];
+        f->size = 0;
+        problem = !found ? "No config on the SD card. " :
+                  result == VS_CONFIG_OTHER ? "SD card config is for other goggles. " :
+                  "SD card config is not valid. ";
+    }
+    snprintf(texts[next], sizeof texts[next], "%sReporting %02u.%02u.%04u to apps", problem, v->release[0],
+             v->release[1], v->release[2]);
+    v->reporting = texts[next];
+    if (versions[current].reporting && !strcmp(texts[0], texts[1]) && files[0].size == files[1].size &&
+        !memcmp(files[0].data, files[1].data, f->size)) {
+        return &versions[current];
+    }
+    current = next;
+    return v;
+}
+
 static const version *chosen_version(void) {
     char v[16] = "";
     H->cfg_get(NULL, "version", v, sizeof v);
     if (!strcmp(v, "Stock")) return read_stock();
+    if (!strcmp(v, "SD card")) return read_card();
     return &(is_n3() ? N3 : G3)[!strcmp(v, "Older") ? OLDER : LATEST];
 }
 
@@ -169,18 +245,6 @@ static void answer(int fd) {
            refused ? "refused" : "answered", sent ? "" : ", not sent");
 }
 
-static void read_file(const char *path, vs_file *f) {
-    f->size = 0;
-    const int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return;
-    ssize_t n;
-    while (f->size < sizeof f->data && (n = read(fd, f->data + f->size, sizeof f->data - f->size)) > 0) {
-        f->size += (size_t)n;
-    }
-    close(fd);
-    if (f->size == sizeof f->data) f->size = 0;
-}
-
 /* DJI's config of the reported release from assets/, for Assistant, which checks its signature. */
 static int read_shipped_config(void) {
     static vs_file shipped;
@@ -201,7 +265,13 @@ static void set_version(const version *v) {
     read_file("/data/upgrade/device_info.json", &INFO);
     const int installed = vs_is_config_of(&FW, &CONFIG);
     vs_report(&FW, &CONFIG, &INFO);
-    const char *source = installed ? "installed" : read_shipped_config() ? "shipped" : "edited";
+    const char *source = installed ? "installed" : "edited";
+    if (v->config) {
+        CONFIG = *v->config;
+        source = "SD card";
+    } else if (!installed && read_shipped_config()) {
+        source = "shipped";
+    }
     TG_LOG(H, TG_INFO, "config: %s, %zu bytes, module list: %zu bytes", CONFIG.size ? source : "none", CONFIG.size,
            INFO.size);
 }
