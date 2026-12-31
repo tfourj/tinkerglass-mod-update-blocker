@@ -17,6 +17,7 @@
 #include <sys/socket.h>
 #include <sys/system_properties.h>
 #include <sys/un.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "responder.h"
@@ -108,6 +109,32 @@ static int take_address(void) {
     return -1;
 }
 
+static int send_to(int fd, unsigned address, const uint8_t *message, int size) {
+    struct sockaddr_un a;
+    socklen_t len = bus_name(&a, address);
+    return sendto(fd, message, (size_t)size, 0, (struct sockaddr *)&a, len) == size;
+}
+
+/* Tells the app every second that there is an updater. */
+static void send_registration(int fd) {
+    static time_t last;
+    static unsigned sequence;
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    if (now.tv_sec == last) return;
+    last = now.tv_sec;
+    uint8_t out[VS_MESSAGE_MAX];
+    send_to(fd, 0x1c01, out, vs_registration(&FW, ++sequence, out));
+}
+
+static void log_registration(const uint8_t *in, ssize_t n) {
+    static int result_before = -1;
+    const int result = n > VS_HEADER ? in[VS_HEADER] : 0xff;
+    if (result == result_before) return;
+    result_before = result;
+    TG_LOG(H, TG_INFO, "the app answered the registration: 0x%02x", result);
+}
+
 static void answer(int fd) {
     uint8_t in[2048], out[VS_MESSAGE_MAX];
     vs_request rq;
@@ -115,10 +142,9 @@ static void answer(int fd) {
     if (n <= 0) return;
     int size = vs_answer(&FW, in, (size_t)n, &rq, out);
     if (size < 0) TG_LOG(H, TG_WARN, "unknown message, %zd bytes", n);
+    if (size == 0 && rq.set == 0 && rq.id == VS_REGISTER && rq.sender == VS_APP) log_registration(in, n);
     if (size <= 0) return;
-    struct sockaddr_un a;
-    socklen_t len = bus_name(&a, rq.sender == 0x1e07 ? 0x1e07 : 0x1c01);
-    int sent = sendto(fd, out, (size_t)size, 0, (struct sockaddr *)&a, len) == size;
+    int sent = send_to(fd, rq.sender == 0x1e07 ? 0x1e07 : 0x1c01, out, size);
     const int refused = out[VS_HEADER] != 0;
     /* dji_blackbox asks for 21/05 every second */
     static unsigned refused_before;
@@ -146,6 +172,7 @@ static void *serve(void *arg) {
             fd = -1;
         }
         if (fd < 0 && wanted) fd = take_address();
+        if (fd >= 0) send_registration(fd);
         const char *detail = fd >= 0 ? v->reporting : NULL;
         if (detail != atomic_exchange(&g_detail, detail)) {
             TG_LOG(H, TG_INFO, "%s", detail ? detail : "No longer reporting another version");

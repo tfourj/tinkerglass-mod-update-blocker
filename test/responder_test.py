@@ -90,6 +90,11 @@ with tempfile.TemporaryDirectory() as folder:
             past = request(0x4F, b"\1" + struct.pack("<II", offset, 256))
             assert reply(ask(program, past, goggles=goggles)[0], 0x4F) == bytes(9)
 
+        size, data = ask(program, goggles=(*goggles, "register"))[0]
+        assert HEADER.unpack(data[:24]) == (0xDEAD1221, 0, PHONE, UPDATER, 0, 0x4321, 0x40, 0x82, 64, 0)
+        product, updater = struct.unpack("<32sI28x", data[24:])
+        assert size == 88 and product.rstrip(b"\0").decode() == board[:5] and updater == UPDATER
+
     # Everything that starts or feeds an update is refused, and so are the other files.
     for command in (0x07, 0x08, 0x09, 0x0A, 0x0B, 0x2A, 0x41, 0x42, 0x83, 0x84, 0x85):
         assert reply(ask(program, request(command, b"\4" + bytes(15)))[0], command) == b"\xe0"

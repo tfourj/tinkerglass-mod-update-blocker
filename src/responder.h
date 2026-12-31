@@ -21,6 +21,9 @@
 #define VS_CONFIG_HEADER 0xe0
 #define VS_CONFIG_MAX 512
 #define VS_UPDATER 0x1c05
+#define VS_APP 0x0200
+#define VS_REGISTER 0x82
+#define VS_REGISTRATION_SIZE 64
 #define VS_NO_HANDLER 0xe0
 
 typedef struct {
@@ -116,6 +119,22 @@ static inline size_t vs_payload(const vs_firmware *fw, const vs_request *rq, con
     }
     out[0] = VS_NO_HANDLER;
     return 1;
+}
+
+/* What the updater sends to the app every second. DJI Fly checks for updates only after it: the
+ * product at 0, the updater's address at 32. Returns its size. */
+static inline int vs_registration(const vs_firmware *fw, unsigned sequence, uint8_t out[VS_MESSAGE_MAX]) {
+    memset(out, 0, VS_HEADER + VS_REGISTRATION_SIZE);
+    vs_put32(out, VS_MAGIC);
+    vs_put16(out + 6, VS_APP);
+    vs_put16(out + 8, VS_UPDATER);
+    vs_put16(out + 12, sequence);
+    vs_put16(out + 14, 0x40);
+    vs_put32(out + 16, VS_REGISTER);
+    vs_put16(out + 20, VS_REGISTRATION_SIZE);
+    memcpy(out + VS_HEADER, fw->board, strnlen(fw->board, 5));
+    vs_put32(out + VS_HEADER + 32, VS_UPDATER);
+    return VS_HEADER + VS_REGISTRATION_SIZE;
 }
 
 /* The answer to one message, 0 if it gets none, -1 if it is not a valid one. */
